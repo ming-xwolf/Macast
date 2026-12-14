@@ -101,12 +101,56 @@ class MacastPluginManager:
 
     def __init__(self, renderer_default, protocol_default):
         sys.path.append(SETTING_DIR)
+        self.install_bundled_plugins()
         self.create_plugin_dir(RENDERER_DIR)
         self.create_plugin_dir(PROTOCOL_DIR)
         self.renderer_list = [renderer_default]
         self.renderer_list += self.load_macast_plugin(RENDERER_DIR)
         self.protocol_list = [protocol_default]
         self.protocol_list += self.load_macast_plugin(PROTOCOL_DIR)
+
+    @staticmethod
+    def bundled_plugins_root():
+        """Locate packaged or repo plugins/ directory."""
+        candidates = []
+        resource = os.environ.get('RESOURCEPATH')
+        if resource:
+            candidates.append(os.path.join(resource, 'plugins'))
+        # Development: <repo>/plugins next to the macast package
+        candidates.append(os.path.abspath(
+            os.path.join(os.path.dirname(__file__), '..', 'plugins')))
+        for root in candidates:
+            if os.path.isdir(root):
+                return root
+        return None
+
+    @staticmethod
+    def install_bundled_plugins():
+        """Copy bundled plugins into Application Support so the menu can load them."""
+        import shutil
+        root = MacastPluginManager.bundled_plugins_root()
+        if not root:
+            return
+        for kind in (PROTOCOL_DIR, RENDERER_DIR):
+            src_dir = os.path.join(root, kind)
+            if not os.path.isdir(src_dir):
+                continue
+            dst_dir = os.path.join(SETTING_DIR, kind)
+            if not os.path.exists(dst_dir):
+                os.makedirs(dst_dir)
+            init_file = os.path.join(dst_dir, '__init__.py')
+            if not os.path.exists(init_file):
+                open(init_file, 'a').close()
+            for name in os.listdir(src_dir):
+                if not name.endswith('.py') or name == '__init__.py':
+                    continue
+                src = os.path.join(src_dir, name)
+                dst = os.path.join(dst_dir, name)
+                try:
+                    shutil.copy2(src, dst)
+                    logger.info('Installed bundled plugin {}/{}'.format(kind, name))
+                except Exception as e:
+                    logger.error('Install plugin {}/{} failed: {}'.format(kind, name, e))
 
     def get_renderer(self, name):
         plugin = self.get_plugin_from_list(self.renderer_list, name)
@@ -140,7 +184,7 @@ class MacastPluginManager:
     def load_macast_plugin(path: str):
         plugin_path = os.path.join(SETTING_DIR, path)
         if not os.path.exists(plugin_path):
-            return
+            return []
         plugin_list = []
         plugins = os.listdir(plugin_path)
         plugins = filter(lambda s: s.endswith('.py') and s != '__init__.py', plugins)
@@ -233,17 +277,17 @@ class Macast(App):
 
     def build_app_menu(self):
         self.toggle_menuitem = MenuItem(_("Stop Cast"), self.on_toggle_service_click, key="p")
-        # Keep cast actions in the permanent menu so protocol/renderer switches
-        # (which call set_menu) cannot drop them. Enable when a URI is active.
+        # Keep cast actions permanently in the menu (always clickable). Protocol /
+        # renderer switches call set_menu and must not drop these items. When no
+        # URI is active, callbacks show a notification instead of staying disabled
+        # (rumps enable toggles from background threads are unreliable).
         self.copy_menuitem = MenuItem(
             _("Copy Video URI"),
             key="c",
-            enabled=False,
-            callback=lambda _: pyperclip.copy(self._current_av_uri or ""))
+            callback=self.on_copy_video_click)
         self.download_menuitem = MenuItem(
             _("Download Video"),
             key="d",
-            enabled=False,
             callback=self.on_download_video_click)
         self.setting_menuitem = MenuItem(_("Setting"), children=self.build_setting_menu())
         self.quit_menuitem = MenuItem(_("Quit"), self.quit, key="q")
@@ -432,20 +476,9 @@ class Macast(App):
         self.version_menuitem.text = "{} v{}".format(Setting.get_friendly_name(), Setting.get_version())
         self.update_menu()
 
-    def _set_cast_menu_enabled(self, enabled: bool):
-        """Enable/disable permanent Copy/Download items without rumps insert/remove."""
-        if self.copy_menuitem is not None:
-            self.copy_menuitem.enabled = bool(enabled)
-            if enabled:
-                self.copy_menuitem.callback = (
-                    lambda _: pyperclip.copy(self._current_av_uri or ""))
-        if self.download_menuitem is not None:
-            self.download_menuitem.enabled = bool(enabled)
-
     def renderer_av_stop(self):
         logger.info("renderer_av_stop")
         self._current_av_uri = None
-        self._set_cast_menu_enabled(False)
 
     def renderer_start(self):
         pass
@@ -453,12 +486,22 @@ class Macast(App):
     def renderer_av_uri(self, uri):
         logger.info("renderer_av_uri: " + uri)
         self._current_av_uri = uri
-        self._set_cast_menu_enabled(True)
 
     # The followings are the callback function of menu click
 
+    def _active_cast_uri(self):
+        return self._current_av_uri or self.service.protocol.get_state_url()
+
+    def on_copy_video_click(self, _item):
+        uri = self._active_cast_uri()
+        if not uri:
+            cherrypy.engine.publish('app_notify', _('Error'), _('No video URI to download'))
+            return
+        pyperclip.copy(uri)
+        cherrypy.engine.publish('app_notify', _('Info'), _('Copy Video URI'))
+
     def on_download_video_click(self, _item):
-        uri = self._current_av_uri or self.service.protocol.get_state_url()
+        uri = self._active_cast_uri()
         title = self.service.protocol.get_state_title()
         if not uri:
             cherrypy.engine.publish('app_notify', _('Error'), _('No video URI to download'))
@@ -483,7 +526,6 @@ class Macast(App):
         self.setting_menuitem.children = self.build_setting_menu()
         # reload menu (Copy/Download stay in self.menu as permanent items)
         self.set_menu(self.menu)
-        self._set_cast_menu_enabled(bool(self._current_av_uri))
         self.start_cast()
         cherrypy.engine.publish('app_notify', _('Info'), _('Change Protocol to {}.').format(protocol_config.title))
 
@@ -495,7 +537,6 @@ class Macast(App):
         self.setting_menuitem.children = self.build_setting_menu()
         # reload menu
         self.set_menu(self.menu)
-        self._set_cast_menu_enabled(bool(self._current_av_uri))
         cherrypy.engine.publish('app_notify', _('Info'), _('Change Renderer to {}.').format(renderer_config.title))
 
     def on_open_config_click(self, item):

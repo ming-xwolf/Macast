@@ -12,7 +12,10 @@ logger.setLevel(logging.DEBUG)
 
 
 def get_base_path(path="."):
-    if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
+    # py2app sets RESOURCEPATH; PyInstaller sets _MEIPASS.
+    if os.environ.get('RESOURCEPATH'):
+        base_path = os.environ['RESOURCEPATH']
+    elif getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
         base_path = sys._MEIPASS
     else:
         base_path = os.getcwd()

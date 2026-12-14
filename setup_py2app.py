@@ -6,17 +6,44 @@ Usage:
 """
 
 import os
+import sys
 import datetime
 from setuptools import setup
 
 APP = ['Macast.py']
-DATA_FILES = ['i18n']
+# Bundle optional protocol/renderer plugins so first launch can install them
+# into ~/Library/Application Support/Macast/.
+DATA_FILES = ['i18n', 'plugins']
 VERSION = "0.0.0"
 with open('macast/.version', 'r') as f:
     VERSION = f.read().strip()
+# CFBundleVersion should stay numeric for Launch Services.
+BUNDLE_VERSION = VERSION.split('-')[0].split('+')[0]
 copyright = 'Copyright {} xfangfang and the Macast contributors.'.format(datetime.datetime.now().year)
+
+# Conda/Homebrew CPython extensions link against env dylibs (not macOS system
+# libs). Bundle the ones our .so files require so the app launches outside the
+# build environment. Prefer the exact soname expected via @rpath.
+_CONDA_DYLIBS = (
+    'libffi.8.dylib',
+    'libexpat.1.dylib',
+    'libssl.3.dylib',
+    'libcrypto.3.dylib',
+    'liblzma.5.dylib',
+    'libbz2.dylib',
+    'libz.1.dylib',
+)
+_extra_frameworks = []
+_lib_dir = os.path.join(sys.prefix, 'lib')
+for _name in _CONDA_DYLIBS:
+    # Keep the soname path (not realpath) so Frameworks/ matches @rpath.
+    _candidate = os.path.join(_lib_dir, _name)
+    if os.path.exists(_candidate):
+        _extra_frameworks.append(_candidate)
+
 OPTIONS = {
-    'argv_emulation': True,
+    # argv_emulation breaks on modern macOS / recent py2app
+    'argv_emulation': False,
     'plist': {
         'LSUIElement': True,
         'NSHighResolutionCapable': True,
@@ -24,10 +51,11 @@ OPTIONS = {
         'CFBundleIdentifier': 'cn.xfangfang.Macast',
         'NSHumanReadableCopyright': copyright,
         'CFBundleShortVersionString': str(VERSION),
-        'CFBundleVersion': str(VERSION),
+        'CFBundleVersion': str(BUNDLE_VERSION),
     },
     'excludes': ['PIL', 'tkinter'],
     'packages': ['rumps', 'macast', 'macast_renderer'],
+    'frameworks': _extra_frameworks,
     'iconfile': os.path.abspath('macast/assets/icon.icns')
 }
 
