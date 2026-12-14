@@ -100,14 +100,20 @@ class MPVRenderer(Renderer):
 
     def set_media_url(self, url, start="0"):
         """ data : string
+
+        mpv >= 0.38 loadfile signature is:
+          loadfile <url> [<flags> [<index> [<options>]]]
+        Older Macast used the pre-0.38 form without <index>, which mpv 0.42
+        rejects with "invalid parameter" and leaves the playlist empty.
         """
         options = {'start': start}
         player_size = Setting.get(SettingProperty.PlayerSize,
                                   default=SettingProperty.PlayerSize_Normal.value)
         if player_size == SettingProperty.PlayerSize_FullScreen.value:
             options['fullscreen'] = 'yes'
-        self.send_command(['loadfile', url, 'replace',
-                           ','.join([f'{i}={options[i]}' for i in options])])
+        option_str = ','.join([f'{i}={options[i]}' for i in options])
+        # index -1 == append/replace default slot (required by mpv >= 0.38)
+        self.send_command(['loadfile', url, 'replace', -1, option_str])
 
     def set_media_title(self, data):
         """ data : string
@@ -463,9 +469,9 @@ class MPVRenderer(Renderer):
             if len(protocols) > 0:
                 protocol = protocols.pop()
                 position = protocol.get_state_position()
-                self.send_command(['loadfile', uri, 'replace', f'start={position}'])
+                self.send_command(['loadfile', uri, 'replace', -1, f'start={position}'])
             else:
-                self.send_command(['loadfile', uri, 'replace'])
+                self.send_command(['loadfile', uri, 'replace', -1])
             self.send_command(['set_property', 'title', self.title])
             cherrypy.engine.unsubscribe('mpvipc_start', loadfile)
 

@@ -18,6 +18,7 @@ from .gui import App, MenuItem, Platform
 from .protocol import DLNAProtocol
 from .server import Service
 from .utils import RENDERER_DIR, PROTOCOL_DIR, Setting
+from .downloader import MediaDownloader, is_hls_url, ffmpeg_available
 from macast_renderer.mpv import MPVRenderer
 
 logger = logging.getLogger("main")
@@ -186,9 +187,13 @@ class Macast(App):
         self.check_update_menuitem = None
         self.about_menuitem = None
         self.open_config_menuitem = None
+        self.open_download_menuitem = None
         self.renderer_menuitem = None
         self.protocol_menuitem = None
         self.advanced_menuitem = None
+        self.download_menuitem = None
+        self._current_av_uri = None
+        self._media_downloader = MediaDownloader(lang)
 
         self.plugin_manager = MacastPluginManager(
             MacastPlugin(None, format_class_name(renderer), renderer, 'darwin,win32,linux'),
@@ -228,10 +233,24 @@ class Macast(App):
 
     def build_app_menu(self):
         self.toggle_menuitem = MenuItem(_("Stop Cast"), self.on_toggle_service_click, key="p")
+        # Keep cast actions in the permanent menu so protocol/renderer switches
+        # (which call set_menu) cannot drop them. Enable when a URI is active.
+        self.copy_menuitem = MenuItem(
+            _("Copy Video URI"),
+            key="c",
+            enabled=False,
+            callback=lambda _: pyperclip.copy(self._current_av_uri or ""))
+        self.download_menuitem = MenuItem(
+            _("Download Video"),
+            key="d",
+            enabled=False,
+            callback=self.on_download_video_click)
         self.setting_menuitem = MenuItem(_("Setting"), children=self.build_setting_menu())
         self.quit_menuitem = MenuItem(_("Quit"), self.quit, key="q")
         return [
             self.toggle_menuitem,
+            self.copy_menuitem,
+            self.download_menuitem,
             None,
             self.setting_menuitem,
             self.quit_menuitem
@@ -303,6 +322,7 @@ class Macast(App):
                                                       _("PatternDark"),
                                                   ], self.on_menubar_icon_change_click))
         self.open_config_menuitem = MenuItem(_("Open Config Directory"), self.on_open_config_click)
+        self.open_download_menuitem = MenuItem(_("Open Download Directory"), self.on_open_download_click)
         self.advanced_menuitem = MenuItem(_("Advanced Setting"),
                                           lambda _: self.open_browser('http://127.0.0.1:{}'.format(Setting.get_port())))
         self.check_update_menuitem = MenuItem(_("Check For Updates"), self.on_check_click)
@@ -319,7 +339,7 @@ class Macast(App):
                [None] + \
                player_settings + \
                [self.menubar_icon_menuitem, self.auto_check_update_menuitem,
-                self.open_config_menuitem, self.advanced_menuitem] + \
+                self.open_config_menuitem, self.open_download_menuitem, self.advanced_menuitem] + \
                platform_options + \
                [None, self.check_update_menuitem, self.about_menuitem]
 
@@ -369,6 +389,8 @@ class Macast(App):
             self.toggle_menuitem.text = _('Stop Cast')
         else:
             self.toggle_menuitem.text = _('Start Cast')
+        # text setter syncs id for rumps; keep explicit for clarity
+        self.toggle_menuitem.id = self.toggle_menuitem.text
         self.update_menu()
 
     def service_start(self):
@@ -411,27 +433,46 @@ class Macast(App):
         self.version_menuitem.text = "{} v{}".format(Setting.get_friendly_name(), Setting.get_version())
         self.update_menu()
 
+    def _set_cast_menu_enabled(self, enabled: bool):
+        """Enable/disable permanent Copy/Download items without rumps insert/remove."""
+        if self.copy_menuitem is not None:
+            self.copy_menuitem.enabled = bool(enabled)
+            if enabled:
+                self.copy_menuitem.callback = (
+                    lambda _: pyperclip.copy(self._current_av_uri or ""))
+        if self.download_menuitem is not None:
+            self.download_menuitem.enabled = bool(enabled)
+
     def renderer_av_stop(self):
         logger.info("renderer_av_stop")
-        if self.copy_menuitem:
-            self.remove_menu_item_by_id(self.copy_menuitem.id)
-        self.copy_menuitem = None
+        self._current_av_uri = None
+        self._set_cast_menu_enabled(False)
 
     def renderer_start(self):
         pass
 
     def renderer_av_uri(self, uri):
         logger.info("renderer_av_uri: " + uri)
-        if self.copy_menuitem is not None:
-            self.copy_menuitem.callback = lambda _: pyperclip.copy(uri)
-            return
-        self.copy_menuitem = MenuItem(
-            _("Copy Video URI"),
-            key="c",
-            callback=lambda _: pyperclip.copy(uri))
-        self.append_menu_item_after(self.toggle_menuitem.id, self.copy_menuitem)
+        self._current_av_uri = uri
+        self._set_cast_menu_enabled(True)
 
     # The followings are the callback function of menu click
+
+    def on_download_video_click(self, _item):
+        uri = self._current_av_uri or self.service.protocol.get_state_url()
+        title = self.service.protocol.get_state_title()
+        if not uri:
+            cherrypy.engine.publish('app_notify', _('Error'), _('No video URI to download'))
+            return
+        if self._media_downloader.is_running():
+            cherrypy.engine.publish('app_notify', _('Info'), _('Download already in progress'))
+            return
+        if is_hls_url(uri) and not ffmpeg_available():
+            cherrypy.engine.publish(
+                'app_notify', _('Error'),
+                _('ffmpeg not found. Install ffmpeg to download HLS.'))
+            return
+        self._media_downloader.start(uri, title)
 
     def on_protocol_change_click(self, item):
         protocol_config = self.plugin_manager.protocol_list[item.data]
@@ -441,8 +482,9 @@ class Macast(App):
         Setting.set(SettingProperty.Macast_Protocol, protocol_config.title)
         self.setting_protocol = protocol_config.title
         self.setting_menuitem.children = self.build_setting_menu()
-        # reload menu
+        # reload menu (Copy/Download stay in self.menu as permanent items)
         self.set_menu(self.menu)
+        self._set_cast_menu_enabled(bool(self._current_av_uri))
         self.start_cast()
         cherrypy.engine.publish('app_notify', _('Info'), _('Change Protocol to {}.').format(protocol_config.title))
 
@@ -454,10 +496,14 @@ class Macast(App):
         self.setting_menuitem.children = self.build_setting_menu()
         # reload menu
         self.set_menu(self.menu)
+        self._set_cast_menu_enabled(bool(self._current_av_uri))
         cherrypy.engine.publish('app_notify', _('Info'), _('Change Renderer to {}.').format(renderer_config.title))
 
     def on_open_config_click(self, item):
         self.open_directory(SETTING_DIR)
+
+    def on_open_download_click(self, item):
+        self.open_directory(Setting.get_download_dir())
 
     def on_check_click(self, item):
         threading.Thread(target=self.check_update,

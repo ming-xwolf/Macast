@@ -57,7 +57,9 @@ class MenuItem:
 
     @text.setter
     def text(self, value):
+        # rumps indexes menu entries by title; keep id in sync with visible text
         self._text = value
+        self.id = value
         if self.view is None:
             return
         if self.platform == Platform.Darwin:
@@ -204,9 +206,22 @@ class App:
         logger.error("Canot find id:{}.".format(id))
         return -1
 
+    def _resolve_rumps_menu_key(self, id):
+        """Resolve a rumps menu key from MenuItem.id or current title."""
+        if id in self.app.menu:
+            return id
+        for item in self.menu:
+            if item is None:
+                continue
+            if getattr(item, 'id', None) == id or getattr(item, 'text', None) == id:
+                if item.text in self.app.menu:
+                    return item.text
+        return id
+
     def append_menu_item_after(self, id, menu_item):
         if self.platform == Platform.Darwin:
-            self.app.menu.insert_after(id, self._build_menu_item_rumps(menu_item))
+            key = self._resolve_rumps_menu_key(id)
+            self.app.menu.insert_after(key, self._build_menu_item_rumps(menu_item))
         else:
             index = self._find_menu_item_index_by_id(id)
             print("index: ", index)
@@ -216,7 +231,8 @@ class App:
 
     def append_menu_item_before(self, id, menu_item):
         if self.platform == Platform.Darwin:
-            self.app.menu.insert_before(id, self._build_menu_item_rumps(menu_item))
+            key = self._resolve_rumps_menu_key(id)
+            self.app.menu.insert_before(key, self._build_menu_item_rumps(menu_item))
         else:
             index = self._find_menu_item_index_by_id(id)
             if index != -1:
@@ -225,7 +241,10 @@ class App:
 
     def remove_menu_item_by_id(self, id):
         if self.platform == Platform.Darwin:
-            if id in self.app.menu:
+            key = self._resolve_rumps_menu_key(id)
+            if key in self.app.menu:
+                self.app.menu.pop(key)
+            elif id in self.app.menu:
                 self.app.menu.pop(id)
         else:
             index = self._find_menu_item_index_by_id(id)

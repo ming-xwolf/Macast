@@ -84,6 +84,39 @@ msgstr "Macast è nascosto"
 msgid "Copy Video URI"
 msgstr "Copia URI video"
 
+msgid "Download Video"
+msgstr "Scarica video"
+
+msgid "Open Download Directory"
+msgstr "Apri cartella download"
+
+msgid "No video URI to download"
+msgstr "Nessun URI video da scaricare"
+
+msgid "Download already in progress"
+msgstr "Download già in corso"
+
+msgid "Download started. Keep Macast running."
+msgstr "Download avviato. Mantieni Macast in esecuzione."
+
+msgid "Download started (HLS). Keep Macast running."
+msgstr "Download HLS avviato. Mantieni Macast in esecuzione."
+
+msgid "Download complete: {}"
+msgstr "Download completato: {}"
+
+msgid "Download failed: {}"
+msgstr "Download non riuscito: {}"
+
+msgid "Download failed: ffmpeg error"
+msgstr "Download non riuscito: errore ffmpeg"
+
+msgid "ffmpeg not found. Install ffmpeg to download HLS."
+msgstr "ffmpeg non trovato. Installalo per scaricare HLS."
+
+msgid "Live streams are not supported for download."
+msgstr "I live stream non sono supportati per il download."
+
 msgid "Info"
 msgstr "Informazioni"
 

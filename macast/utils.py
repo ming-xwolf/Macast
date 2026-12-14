@@ -39,6 +39,7 @@ class SettingProperty(Enum):
     Macast_Protocol = 7
     Blocked_Interfaces = 8
     Additional_Interfaces = 9
+    Download_Dir = 10
 
 
 class Setting:
@@ -212,6 +213,49 @@ class Setting:
         """
         Setting.setting[property.name] = data
         Setting.save()
+
+    @staticmethod
+    def default_download_dir():
+        """Default directory for cast media downloads.
+
+        Prefer platform media folders; fall back when the parent is not writable
+        (e.g. some macOS ~/Movies setups are read-only at the top level).
+        """
+        home = os.path.expanduser('~')
+        if sys.platform == 'win32':
+            candidates = [
+                os.path.join(home, 'Videos', 'Macast'),
+                os.path.join(SETTING_DIR, 'downloads'),
+            ]
+        else:
+            candidates = [
+                os.path.join(home, 'Movies', 'Macast'),
+                os.path.join(home, 'Downloads', 'Macast'),
+                os.path.join(SETTING_DIR, 'downloads'),
+            ]
+        for path in candidates:
+            parent = os.path.dirname(path)
+            if os.path.isdir(path) and os.access(path, os.W_OK):
+                return path
+            if os.path.isdir(parent) and os.access(parent, os.W_OK):
+                return path
+        return os.path.join(SETTING_DIR, 'downloads')
+
+    @staticmethod
+    def get_download_dir():
+        """Resolve download directory, create it if missing."""
+        path = Setting.get(SettingProperty.Download_Dir, '')
+        if not path:
+            path = Setting.default_download_dir()
+        if not os.path.exists(path):
+            try:
+                os.makedirs(path)
+            except OSError:
+                path = os.path.join(SETTING_DIR, 'downloads')
+                if not os.path.exists(path):
+                    os.makedirs(path)
+                Setting.set(SettingProperty.Download_Dir, path)
+        return path
 
     @staticmethod
     def system_shell(shell):

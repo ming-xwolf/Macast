@@ -84,6 +84,39 @@ msgstr "Macast on piilotettuna"
 msgid "Copy Video URI"
 msgstr "Jäljennä videon URI-osoite"
 
+msgid "Download Video"
+msgstr "Lataa video"
+
+msgid "Open Download Directory"
+msgstr "Avaa latauskansio"
+
+msgid "No video URI to download"
+msgstr "Ei ladattavaa video-URI:a"
+
+msgid "Download already in progress"
+msgstr "Lataus on jo käynnissä"
+
+msgid "Download started. Keep Macast running."
+msgstr "Lataus aloitettu. Pidä Macast käynnissä."
+
+msgid "Download started (HLS). Keep Macast running."
+msgstr "HLS-lataus aloitettu. Pidä Macast käynnissä."
+
+msgid "Download complete: {}"
+msgstr "Lataus valmis: {}"
+
+msgid "Download failed: {}"
+msgstr "Lataus epäonnistui: {}"
+
+msgid "Download failed: ffmpeg error"
+msgstr "Lataus epäonnistui: ffmpeg-virhe"
+
+msgid "ffmpeg not found. Install ffmpeg to download HLS."
+msgstr "ffmpegia ei löydy. Asenna se HLS-latausta varten."
+
+msgid "Live streams are not supported for download."
+msgstr "Suoratoistoja ei tueta latauksessa."
+
 msgid "Info"
 msgstr "Tiedot"
 

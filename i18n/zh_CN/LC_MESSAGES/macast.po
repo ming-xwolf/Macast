@@ -90,6 +90,42 @@ msgstr "Macast进入后台"
 msgid "Copy Video URI"
 msgstr "复制视频链接"
 
+msgid "Download Video"
+msgstr "下载当前视频"
+
+msgid "Cannot update cast menu. Try reopen Macast."
+msgstr "无法更新投屏菜单，请重启 Macast"
+
+msgid "Open Download Directory"
+msgstr "打开下载目录"
+
+msgid "No video URI to download"
+msgstr "没有可下载的视频链接"
+
+msgid "Download already in progress"
+msgstr "已有下载任务进行中"
+
+msgid "Download started. Keep Macast running."
+msgstr "开始下载，请保持 Macast 运行"
+
+msgid "Download started (HLS). Keep Macast running."
+msgstr "开始下载 HLS，请保持 Macast 运行"
+
+msgid "Download complete: {}"
+msgstr "下载完成：{}"
+
+msgid "Download failed: {}"
+msgstr "下载失败：{}"
+
+msgid "Download failed: ffmpeg error"
+msgstr "下载失败：ffmpeg 出错"
+
+msgid "ffmpeg not found. Install ffmpeg to download HLS."
+msgstr "未找到 ffmpeg，请安装后再下载 HLS"
+
+msgid "Live streams are not supported for download."
+msgstr "直播流不支持下载"
+
 msgid "Info"
 msgstr "通知"
 
