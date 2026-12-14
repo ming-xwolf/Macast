@@ -368,12 +368,11 @@ class Macast(App):
         api_url = 'https://api.github.com/repos/xfangfang/Macast/releases/latest'
         try:
             res = json.loads(requests.get(api_url).text)
-            online_version = re.findall(r'(\d+\.*\d+)', res['tag_name'])[0]
+            online_version = res.get('tag_name') or ''
+            logger.info("tag_name: {}".format(online_version))
 
-            logger.info("tag_name: {}".format(res['tag_name']))
-
-            if float(Setting.get_version()) < float(online_version):
-                self.dialog(_("Macast New Update {}").format(res['tag_name']),
+            if Setting.version_is_older(Setting.get_version(), online_version):
+                self.dialog(_("Macast New Update {}").format(online_version),
                             lambda: self.open_browser(release_url),
                             ok="Update")
             else:

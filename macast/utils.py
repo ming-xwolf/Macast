@@ -1,6 +1,7 @@
 # Copyright (c) 2021 by xfangfang. All Rights Reserved.
 
 import os
+import re
 import sys
 import uuid
 import json
@@ -106,6 +107,32 @@ class Setting:
         """Get application version
         """
         return Setting.version
+
+    @staticmethod
+    def parse_version_tuple(version):
+        """Parse version strings like 0.7, 0.8.0-beta, v0.8.0 into comparable parts.
+
+        Returns (numeric_tuple, is_prerelease).
+        """
+        text = str(version or '0').strip().lstrip('vV')
+        match = re.match(r'^(\d+(?:\.\d+)*)', text)
+        nums = tuple(int(part) for part in match.group(1).split('.')) if match else (0,)
+        is_prerelease = bool(
+            re.search(r'[-.]?(a|b|alpha|beta|rc|dev)\.?\d*', text, re.IGNORECASE))
+        return nums, is_prerelease
+
+    @staticmethod
+    def version_is_older(local, remote):
+        """True when local version should be considered older than remote."""
+        local_nums, local_pre = Setting.parse_version_tuple(local)
+        remote_nums, remote_pre = Setting.parse_version_tuple(remote)
+        width = max(len(local_nums), len(remote_nums))
+        local_nums = local_nums + (0,) * (width - len(local_nums))
+        remote_nums = remote_nums + (0,) * (width - len(remote_nums))
+        if local_nums != remote_nums:
+            return local_nums < remote_nums
+        # Same numeric base: prerelease is older than a final release.
+        return local_pre and not remote_pre
 
     @staticmethod
     def get_friendly_name():
